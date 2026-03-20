@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comparação de Avaliações — Claude × GPT × Gemini</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f9f8f6;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.1);
+    --border-light: rgba(0,0,0,0.06);
+    --text-primary: #1a1a18;
+    --text-secondary: #5c5c58;
+    --text-tertiary: #9a9a94;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --surface: #242422;
+      --border: rgba(255,255,255,0.12);
+      --border-light: rgba(255,255,255,0.07);
+      --text-primary: #e8e6e0;
+      --text-secondary: #a0a09a;
+      --text-tertiary: #6a6a64;
+    }
+  }
+  body {
+    font-family: 'Georgia', serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 2rem;
+    line-height: 1.6;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: normal;
+    margin-bottom: 4px;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-tertiary);
+    font-family: monospace;
+    margin-bottom: 2rem;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    cursor: pointer;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    transition: all .15s;
+  }
+  .tab.active {
+    background: var(--surface);
+    color: var(--text-primary);
+    border-color: var(--border);
+    font-weight: bold;
+  }
+  .tab:hover:not(.active) { background: var(--surface); }
+  .section { display: none; }
+  .section.visible { display: block; }
+
+  /* Score list */
+  .col-labels {
+    display: grid;
+    grid-template-columns: 1fr 52px 52px 52px;
+    gap: 6px;
+    align-items: center;
+    padding: 0 14px;
+    margin-bottom: 8px;
+  }
+  .col-label { font-size: 11px; color: var(--text-tertiary); font-family: monospace; text-align: center; }
+  .proj-list { display: flex; flex-direction: column; gap: 6px; }
+  .proj-item {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: 1fr 52px 52px 52px;
+    gap: 6px;
+    align-items: center;
+  }
+  .proj-name { font-size: 13px; }
+  .score-pill {
+    font-size: 12px;
+    font-weight: bold;
+    font-family: monospace;
+    text-align: center;
+    padding: 3px 8px;
+    border-radius: 10px;
+  }
+  .s-high { background: #d4edda; color: #1a5c2a; }
+  .s-mid  { background: #fff3cd; color: #7a5000; }
+  .s-low  { background: #fde8e8; color: #8b2020; }
+  @media (prefers-color-scheme: dark) {
+    .s-high { background: #1a3d22; color: #6fcf82; }
+    .s-mid  { background: #3d2e00; color: #f0b84a; }
+    .s-low  { background: #3d1a1a; color: #f47070; }
+  }
+
+  /* Table */
+  .comp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .comp-table th {
+    padding: 8px 12px;
+    text-align: left;
+    font-size: 11px;
+    font-family: monospace;
+    color: var(--text-tertiary);
+    border-bottom: 1px solid var(--border);
+    font-weight: normal;
+  }
+  .comp-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: top;
+    line-height: 1.5;
+  }
+  .comp-table tr:last-child td { border-bottom: none; }
+  .comp-table td:first-child {
+    font-family: monospace;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    width: 120px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-family: monospace;
+  }
+  .badge-strong { background: #d4edda; color: #1a5c2a; }
+  .badge-ok { background: #fff3cd; color: #7a5000; }
+  @media (prefers-color-scheme: dark) {
+    .badge-strong { background: #1a3d22; color: #6fcf82; }
+    .badge-ok { background: #3d2e00; color: #f0b84a; }
+  }
+
+  /* Highlights */
+  .hl-section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .hl-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 12px;
+  }
+  .hl-ai {
+    font-family: monospace;
+    font-size: 10px;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 8px;
+  }
+  .hl-card ul { list-style: none; }
+  .hl-card li {
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-light);
+    line-height: 1.4;
+  }
+  .hl-card li:last-child { border-bottom: none; }
+  .hl-card li::before { content: "→ "; color: var(--text-tertiary); }
+  h2 {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    font-family: monospace;
+    letter-spacing: .03em;
+  }
+  .chart-wrap { position: relative; width: 100%; height: 340px; margin-bottom: 1.5rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .legend-sq { width: 10px; height: 10px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<h1>Comparação de avaliações de projetos científicos</h1>
+<p class="subtitle">Claude · GPT · Gemini — 24 propostas avaliadas</p>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('notas', this)">Notas por projeto</button>
+  <button class="tab" onclick="showTab('caracteristicas', this)">Características</button>
+  <button class="tab" onclick="showTab('padroes', this)">Padrões</button>
+  <button class="tab" onclick="showTab('grafico', this)">Gráfico</button>
+</div>
+
+<!-- NOTAS -->
+<div id="sec-notas" class="section visible">
+  <div class="col-labels">
+    <span></span>
+    <span class="col-label">Claude</span>
+    <span class="col-label">GPT</span>
+    <span class="col-label">Gemini</span>
+  </div>
+  <div class="proj-list" id="proj-list"></div>
+</div>
+
+<!-- CARACTERÍSTICAS -->
+<div id="sec-caracteristicas" class="section">
+<table class="comp-table">
+<thead><tr><th>Dimensão</th><th>Claude</th><th>GPT</th><th>Gemini</th></tr></thead>
+<tbody>
+<tr>
+  <td>Estilo geral</td>
+  <td>Analítico, detalhado, crítico com fundamentação técnica e científica precisa</td>
+  <td>Equilibrado, construtivo, menciona pontos fortes e fragilidades com menos ênfase técnica</td>
+  <td>Técnico-operacional focado em lacunas metodológicas e uso de "gatilhos" penalizadores</td>
+</tr>
+<tr>
+  <td>Estrutura</td>
+  <td>5 seções: Síntese, Nota, Pontos Fortes, Fragilidades, Lacunas</td>
+  <td>5 seções idênticas, porém com conteúdo mais genérico e menos granular</td>
+  <td>5 seções com ênfase em lacunas algorítmicas e omissões de parâmetros</td>
+</tr>
+<tr>
+  <td>Rigor das notas</td>
+  <td><span class="badge badge-ok">Alto</span> Mais diferenciado, abrange 41–88</td>
+  <td><span class="badge badge-strong">Médio</span> Mais comprimido, 63–84</td>
+  <td><span class="badge badge-ok">Médio-Alto</span> Penalizações explícitas, 48–88</td>
+</tr>
+<tr>
+  <td>Crítica metodológica</td>
+  <td>Identifica lacunas específicas (design experimental, cronograma, generalização)</td>
+  <td>Aponta fragilidades em nível geral, menos cirúrgico nos detalhes técnicos</td>
+  <td>Foca na ausência de especificações algorítmicas e parâmetros operacionais exatos</td>
+</tr>
+<tr>
+  <td>Perfil curricular</td>
+  <td>Avalia indicadores bibliométricos com profundidade (h-index, citações, orientações)</td>
+  <td>Menciona produção mas com menos peso quantitativo na análise</td>
+  <td>Cita brevemente o currículo; menos determinante nas notas finais</td>
+</tr>
+<tr>
+  <td>Foco em Geociências</td>
+  <td>Avalia alinhamento com critério de foco central nas Geociências (penaliza uso instrumental do SR)</td>
+  <td>Avalia de forma similar, porém menos incisivo nos projetos com SR periférico</td>
+  <td>Aplica "gatilho obrigatório" para foco equivocado (ex: Geofísica vs. Geoecologia)</td>
+</tr>
+<tr>
+  <td>Tom</td>
+  <td>Técnico-formal, direto, sem eufemismos; reconhece méritos com precisão</td>
+  <td>Mais diplomático e equilibrado; elogios mais frequentes</td>
+  <td>Mais assertivo nos defeitos; penalizações apresentadas como regras sistêmicas</td>
+</tr>
+<tr>
+  <td>Comprimento médio</td>
+  <td>Mais longo por avaliação — maior granularidade</td>
+  <td>Intermediário — conteúdo mais sintético</td>
+  <td>Mais conciso — foca no essencial e nas lacunas críticas</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- PADRÕES -->
+<div id="sec-padroes" class="section">
+<h2>Projetos mais bem avaliados (por modelo)</h2>
+<div class="hl-section">
+  <div class="hl-card">
+    <div class="hl-ai">Claude</div>
+    <ul>
+      <li>Lenio Galvão — 88</li>
+      <li>Daniel Maciel — 83</li>
+      <li>George Martins — 81</li>
+      <li>Ulisses Guimarães — 80</li>
+      <li>Gilson Costa — 79</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">GPT</div>
+    <ul>
+      <li>Gilson Costa — 84</li>
+      <li>Daniel Maciel — 84</li>
+      <li>Luciana Sanches — 84</li>
+      <li>Ulisses Guimarães — 84</li>
+      <li>Renato Santos — 83</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">Gemini</div>
+    <ul>
+      <li>Danilo Magalhães — 88</li>
+      <li>Laurindo Guasselli — 78</li>
+      <li>Luciana Sanches — 72</li>
+      <li>Lenio Galvão — 68</li>
+      <li>Renato Santos — 70</li>
+    </ul>
+  </div>
+</div>
+<h2>Projetos mais penalizados</h2>
+<div class="hl-section">
+  <div class="hl-card">
+    <div class="hl-ai">Claude</div>
+    <ul>
+      <li>George Ribeiro — 41</li>
+      <li>Pedro Giongo — 43</li>
+      <li>Gabriel Veloso — 44</li>
+      <li>Guilherme Cardim — 52</li>
+      <li>Juliana Gay — 56</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">GPT</div>
+    <ul>
+      <li>Guilherme Cardim — 63</li>
+      <li>Raul Feitosa — 72</li>
+      <li>Ana Candeias — 68</li>
+      <li>Pedro Giongo — 69</li>
+      <li>Gabriel Veloso — 71</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">Gemini</div>
+    <ul>
+      <li>George Ribeiro — 48</li>
+      <li>Gabriel Veloso — 48</li>
+      <li>Eliane Guedes — 55</li>
+      <li>Pedro Giongo — 58</li>
+      <li>José Campos — 60</li>
+    </ul>
+  </div>
+</div>
+<h2>Principais diferenças de abordagem</h2>
+<div class="hl-section">
+  <div class="hl-card">
+    <div class="hl-ai">Claude × GPT</div>
+    <ul>
+      <li>Claude mais severo: diferença média ~8 pts a menos</li>
+      <li>Claude detalha cada lacuna com precisão técnica</li>
+      <li>GPT tende a elogiar mais e criticar menos enfaticamente</li>
+      <li>GPT raramente usa termos fortes como "grave" ou "crítico"</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">Claude × Gemini</div>
+    <ul>
+      <li>Gemini aplica "tetos" e "gatilhos" explícitos</li>
+      <li>Claude argumenta por fundamentação científica detalhada</li>
+      <li>Gemini foca em omissões de parâmetros técnicos exatos</li>
+      <li>Claude avalia mais o perfil do pesquisador</li>
+    </ul>
+  </div>
+  <div class="hl-card">
+    <div class="hl-ai">GPT × Gemini</div>
+    <ul>
+      <li>Gemini mais severo que GPT na maioria dos projetos</li>
+      <li>GPT concentra notas entre 63–84; Gemini entre 48–88</li>
+      <li>Gemini penaliza "delegação de detalhes para anexo"</li>
+      <li>GPT não aplica penalidades formais explícitas</li>
+    </ul>
+  </div>
+</div>
+</div>
+
+<!-- GRÁFICO -->
+<div id="sec-grafico" class="section">
+  <div class="chart-wrap"><canvas id="myChart"></canvas></div>
+  <div class="legend">
+    <span><span class="legend-sq" style="background:#534AB7"></span>Claude</span>
+    <span><span class="legend-sq" style="background:#1D9E75"></span>GPT</span>
+    <span><span class="legend-sq" style="background:#D85A30"></span>Gemini</span>
+  </div>
+</div>
+
+<script>
+const projects = [
+  { name: "Ana Candeias",    c: 58, g: 68, gem: 65 },
+  { name: "G. Cardim",       c: 52, g: 63, gem: 52 },
+  { name: "D. Magalhães",    c: 76, g: 76, gem: 88 },
+  { name: "G. Martins",      c: 81, g: 82, gem: 62 },
+  { name: "D. Ducart",       c: 72, g: 81, gem: 72 },
+  { name: "J. Campos",       c: 66, g: 78, gem: 60 },
+  { name: "P. Fiorio",       c: 63, g: 80, gem: 74 },
+  { name: "G. Veloso",       c: 44, g: 71, gem: 48 },
+  { name: "J. Gay",          c: 56, g: 77, gem: 62 },
+  { name: "Gilson Costa",    c: 79, g: 84, gem: 65 },
+  { name: "P. Giongo",       c: 43, g: 69, gem: 58 },
+  { name: "E. Guedes",       c: 61, g: 77, gem: 55 },
+  { name: "J. Santos",       c: 78, g: 83, gem: 65 },
+  { name: "L. Guasselli",    c: 70, g: 80, gem: 78 },
+  { name: "L. Galvão",       c: 88, g: 82, gem: 68 },
+  { name: "D. Maciel",       c: 83, g: 84, gem: 65 },
+  { name: "R. Feitosa",      c: 75, g: 72, gem: 62 },
+  { name: "R. Santos",       c: 74, g: 83, gem: 70 },
+  { name: "G. Ribeiro",      c: 41, g: 67, gem: 48 },
+  { name: "V. Campos",       c: 76, g: 83, gem: 65 },
+  { name: "L. Sanches",      c: 71, g: 84, gem: 72 },
+  { name: "S. Silva",        c: 69, g: 81, gem: 70 },
+  { name: "Tati Almeida",    c: 74, g: 81, gem: 65 },
+  { name: "U. Guimarães",    c: 80, g: 84, gem: 65 },
+];
+
+function scoreClass(n) { return n >= 75 ? 's-high' : n >= 60 ? 's-mid' : 's-low'; }
+
+const list = document.getElementById('proj-list');
+projects.forEach(p => {
+  const div = document.createElement('div');
+  div.className = 'proj-item';
+  div.innerHTML = `<span class="proj-name">${p.name}</span>
+    <span class="score-pill ${scoreClass(p.c)}">${p.c}</span>
+    <span class="score-pill ${scoreClass(p.g)}">${p.g}</span>
+    <span class="score-pill ${scoreClass(p.gem)}">${p.gem}</span>`;
+  list.appendChild(div);
+});
+
+let chartDone = false;
+function showTab(t, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('visible'));
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('sec-' + t).classList.add('visible');
+  btn.classList.add('active');
+  if (t === 'grafico' && !chartDone) { chartDone = true; renderChart(); }
+}
+
+function renderChart() {
+  const ctx = document.getElementById('myChart');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: projects.map(p => p.name),
+      datasets: [
+        { label: 'Claude', data: projects.map(p => p.c), backgroundColor: '#534AB7', borderRadius: 3 },
+        { label: 'GPT',    data: projects.map(p => p.g), backgroundColor: '#1D9E75', borderRadius: 3 },
+        { label: 'Gemini', data: projects.map(p => p.gem), backgroundColor: '#D85A30', borderRadius: 3 },
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxRotation: 45, autoSkip: false }, grid: { display: false } },
+        y: { min: 30, max: 100, ticks: { stepSize: 10, font: { size: 11 } }, grid: { color: 'rgba(128,128,128,.15)' } }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
